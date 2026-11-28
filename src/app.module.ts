@@ -5,6 +5,7 @@ import { validateEnv } from './config/env.validation';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { DoadoresModule } from './doadores/doadores.module';
+import { DoacoesModule } from './doacoes/doacoes.module';
 import { HealthModule } from './health/health.module';
 import { PrismaExceptionFilter } from './common/filters/prisma.exception.filter';
 
@@ -18,6 +19,7 @@ import { PrismaExceptionFilter } from './common/filters/prisma.exception.filter'
     AuthModule,
     PrismaModule,
     DoadoresModule,
+    DoacoesModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
