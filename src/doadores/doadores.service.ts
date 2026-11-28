@@ -75,7 +75,9 @@ export class DoadoresService {
     // Se o CPF já está cadastrado, paramos aqui. Sem isso, o MS4 devolveria o usuário que já
     // existe e, se o INSERT falhasse, desativaríamos o usuário de um doador de verdade.
     const jaExiste = await this.prisma.doador.findFirst({ where: { doador_cpf: dto.doador_cpf } });
-    if (jaExiste) throw new ConflictException('Já existe um doador cadastrado com este CPF.');
+    if (jaExiste) throw new ConflictException(
+        'Já existe um cadastro com este CPF. Se precisar reativá-lo ou corrigir dados, procure a Recepção.',
+      );
 
     // O nome no MS4 é só um rótulo (limite de 150 caracteres; aqui o limite é 255).
     
@@ -141,6 +143,24 @@ export class DoadoresService {
     });
   }
  
+  // POST /doadores/cpf/:cpf/reativar - volta a ativo um doador inativado (só ADMIN e RECEPCAO).
+  // Procura pelo CPF (e não pelo id) porque o doador inativo some das buscas normais.
+  // O usuário dele no MS4 nunca foi desativado pelo DELETE, então o login volta a funcionar sozinho.
+  async reativarPorCpf(cpf: string) {
+    if (!/^\d{11}$/.test(cpf)) {
+      throw new BadRequestException('cpf deve ter exatamente 11 dígitos, sem pontos ou traço.');
+    }
+    const doador = await this.prisma.doador.findFirst({ where: { doador_cpf: cpf } });
+    if (!doador) throw new NotFoundException(`Doador com o CPF ${cpf} não encontrado.`);
+    if (doador.doador_status === STATUS_ATIVO) {
+      throw new ConflictException('Este doador já está ativo.');
+    }
+    return this.prisma.doador.update({
+      where: { doador_id: doador.doador_id },
+      data: { doador_status: STATUS_ATIVO },
+    });
+  }
+
   // DELETE /doadores/:id - soft delete: o registro continua no banco, só fica inativo
   async remover(id: number) {
     await this.buscarAtivoOuFalhar(id);

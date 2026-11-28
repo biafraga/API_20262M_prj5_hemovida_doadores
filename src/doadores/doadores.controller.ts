@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UsuarioAtual } from '../auth/decorators/usuario-atual.decorator';
 import { Perfil, UsuarioAutenticado } from '../auth/tipos/usuario-autenticado';
@@ -59,10 +59,17 @@ export class DoadoresController {
     return this.doadoresService.atualizar(id, dto, solicitante);
   }
 
+  // Reativa um doador inativado. Só a Recepção/Admin (que confirmam a identidade pessoalmente).
+  @Roles(...PERFIS_GESTAO)
+  @HttpCode(200)
+  @Post('cpf/:cpf/reativar')
+  reativar(@Param('cpf') cpf: string) {
+    return this.doadoresService.reativarPorCpf(cpf);
+  }
+
   @Roles(...PERFIS_GESTAO)
   @Delete(':id')
   remover(@Param('id', ParseIntPipe) id: number) {
     return this.doadoresService.remover(id);
   }
 }
- 

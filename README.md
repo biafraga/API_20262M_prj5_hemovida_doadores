@@ -170,6 +170,7 @@ Grupos de perfis usados no código (`doadores.perfis.ts`):
 | `POST /doadores` | pública (sem login) | pública | pública | pública | pública |
 | `PUT /doadores/:id` | sim | sim | não | só o próprio* | não |
 | `DELETE /doadores/:id` | sim | sim | não | não | não |
+| `POST /doadores/cpf/:cpf/reativar` | sim | sim | não | não | não |
 | `GET /health` | pública | pública | pública | pública | pública |
 
 \* O doador **não** pode alterar tipo sanguíneo nem fator RH (veja a seção 8).
@@ -185,6 +186,7 @@ Grupos de perfis usados no código (`doadores.perfis.ts`):
 | `POST /doadores` | Cadastro público do doador. Cria no MS4 **apenas** um usuário com perfil DOADOR. Os perfis da equipe (ADMIN, RECEPCAO, ENFERMAGEM e gestores) são criados só pelo Admin, no MS4 |
 | `PUT /doadores/:id` | Atualiza gênero, telefone, e-mail, CEP, endereço e (só ADMIN e RECEPCAO) tipo sanguíneo e fator RH |
 | `DELETE /doadores/:id` | Inativação (soft delete): o registro continua no banco com `doador_status = 0` |
+| `POST /doadores/cpf/:cpf/reativar` | Reativa um doador inativado (`doador_status` volta a 1). Só ADMIN e RECEPCAO, que confirmam a identidade da pessoa. Procura pelo CPF, porque o doador inativo some das buscas normais |
 | `POST /internal/doadores/validar-login` | **Interna.** Só o MS4 chama, com `x-service-key`. Responde `{ "valido": true }` ou `{ "valido": false }` |
 
 > A rota `GET /doadores/me` fica **antes** de `GET /doadores/:id` no código. Se fosse o contrário, o Nest trataria "me" como um id.
@@ -306,7 +308,7 @@ npm run token -- DOADOR 5      # doador com usuario_id = 5
 - **CPF único:** CPF já cadastrado devolve **409**.
 - **Cadastro com o MS4:** o MS1 valida tudo o que é dele antes de chamar o MS4. Se o usuário foi criado no MS4 mas a gravação do doador falha, o MS1 pede ao MS4 que desative o usuário criado.
 - **Tipo sanguíneo e fator RH são opcionais.** O doador muitas vezes não sabe o próprio tipo sanguíneo, e é melhor não informar nada do que informar errado, porque esse dado é usado no estoque e na compatibilidade das bolsas. Por isso o auto-cadastro não pede esses campos. Depois da triagem e dos exames, quando o resultado confirma o tipo, a Recepção ou o Admin preenche pelo `PUT`. Se o DOADOR ou a ENFERMAGEM tentarem enviar esses campos, a resposta é **403**.
-- **Soft delete:** o `DELETE` não apaga. Ele muda `doador_status` de 1 (ativo) para 0 (inativo). Doador inativo some das listagens, das buscas e do login.
+- **Soft delete:** o `DELETE` não apaga. Ele muda `doador_status` de 1 (ativo) para 0 (inativo). Doador inativo some das listagens, das buscas e do login. Para voltar, a Recepção ou o Admin usam a rota de reativação. O doador não reativa sozinho, para que ninguém mexa no cadastro de outra pessoa só sabendo o CPF.
 - **Texto compatível com o banco:** nome e endereço aceitam só caracteres do conjunto Latin-1.
 
 ## 9. Códigos de erro
