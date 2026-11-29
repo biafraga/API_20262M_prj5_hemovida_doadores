@@ -30,8 +30,9 @@ export class DoacoesController {
     return this.doacoesService.abrir(dto, solicitante);
   }
 
-  // O botão X: tira da fila (antes da coleta).
-  @Roles(...PERFIS_GESTAO)
+  // O botão X / "Cancelar coleta": tira da fila (antes da coleta). Recepção, Admin e Enfermagem,
+  // porque o botão também aparece na tela de triagem/coleta.
+  @Roles(...PERFIS_GESTAO, Perfil.ENFERMAGEM)
   @Patch(':id/cancelar')
   cancelar(@Param('id', ParseIntPipe) id: number) {
     return this.doacoesService.cancelar(id);
