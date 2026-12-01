@@ -17,6 +17,7 @@ Microsserviço de **doadores** do projeto integrador HemoVida, uma plataforma qu
 11. [Docker, Jenkins e deploy](#11-docker-jenkins-e-deploy)
 12. [Estrutura do projeto](#12-estrutura-do-projeto)
 13. [Próximos passos](#13-próximos-passos)
+14. [Testes automáticos e RabbitMQ](#14-testes-automáticos-e-rabbitmq)
 
 ---
 
@@ -103,6 +104,7 @@ GET http://localhost:7502/health
 | `npm run start:prod` | Sobe a API já compilada (`dist/main`), como no Docker |
 | `npm run build` | Compila o projeto |
 | `npm run prisma:generate` | Gera o cliente do Prisma |
+| `npm test` | Roda os testes automáticos (precisa do Node 24). Não usa banco nem Infisical |
 | `npm run token -- ADMIN 1` | Gera um token de teste (perfil e id do usuário) para usar no Postman |
 
 > `npm run start` (sem `:dev`) não carrega o Infisical, e a API não sobe por falta de variáveis.
@@ -407,6 +409,7 @@ src/
 prisma/         schema.prisma
 database/       script SQL do banco e seed das perguntas da triagem
 scripts/        gerar-token.js (token de teste)
+test/           testes automáticos (doações, triagem, coleta, resumo, avisos e evento da bolsa)
 ```
 
 Pontos de atenção do código:
@@ -418,6 +421,27 @@ Pontos de atenção do código:
 ## 13. Próximos passos
 
 - Swagger, para documentar e testar as rotas pelo navegador.
-- Publicação do evento `bolsa.coletada` no RabbitMQ, após o registro da coleta (RF-05). O ponto de saída já existe (`EventosService`), hoje só registra no log.
+- Consumir `bolsa.coletada` no MS2 (Estoque). O MS1 já publica a mensagem quando `RABBITMQ_URL` está configurada (veja a seção 14), mas o MS2 ainda não lê a fila.
 - Limite de tentativas (rate limit) no cadastro público.
 - Criptografia do CPF (RNF-MS1), o que exige ajustar o tamanho da coluna e decidir como fica a busca por CPF.
+
+## 14. Testes automáticos e RabbitMQ
+
+### Testes (`npm test`)
+
+Rodam com o executor de testes do próprio Node (`node:test`), junto com `supertest` e `@nestjs/testing`, e precisam do Node 24. Não usam o MySQL nem o Infisical: o Prisma é trocado por um banco de mentira em memória. Isso torna os testes rápidos e repetíveis, mas eles **não substituem** um teste no ambiente real.
+
+| Arquivo | O que cobre |
+| --- | --- |
+| `test/doacoes.spec.ts` | 39 testes de ponta a ponta nas rotas: 401/403/404/409/400, abrir, fila, triagem apta e inapta, coleta, cancelar, excluir, intervalo RN03, histórico, resumo do painel e avisos do doador |
+| `test/eventos.spec.ts` | 5 testes do evento `bolsa.coletada`: sem `RABBITMQ_URL`, com URL, conexão reaproveitada, RabbitMQ fora do ar e URL no formato errado |
+
+Os testes de `doacoes.spec.ts` contam uma história só e rodam em ordem. Um depende do que o anterior deixou no banco simulado.
+
+### Evento `bolsa.coletada` (RabbitMQ)
+
+Quando uma coleta é concluída, o `EventosService` sempre registra o evento no log. Se existir a variável `RABBITMQ_URL`, ele também publica uma mensagem JSON na fila `bolsa.coletada` (durável, mensagem persistente) com `doacao_id`, `codigo_bolsa`, `tipo_sanguineo`, `fator_rh` e `volume_ml`.
+
+- **Formato da variável:** `amqp://usuario:senha@host:5672`. A porta `15672` é só o painel web do RabbitMQ. A porta de mensagens é a `5672`.
+- **A coleta nunca depende da fila:** a publicação roda em segundo plano. Se o RabbitMQ estiver fora do ar ou a URL estiver errada, o erro vai para o log e a coleta continua salva.
+- **Quem consome:** o MS2 (Estoque) precisa ler a fila `bolsa.coletada`. Isso ainda não foi ligado.
