@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +16,8 @@ import { ListarDoacoesQueryDto } from './dto/listar-doacoes-query.dto';
 import { RegistrarColetaDto } from './dto/registrar-coleta.dto';
 import { RegistrarTriagemDto } from './dto/registrar-triagem.dto';
 import { DESCRICAO_DO_STATUS, STATUS_EM_ANDAMENTO, StatusDoacao, nomeDoStatus, tipoParaApi, tipoParaBanco, } from './doacoes.status';
+import { avisoColetaConcluida, avisoTriagemInapta } from '../notificacoes/notificacoes.mensagens';
+import type { TextoDeAviso } from '../notificacoes/notificacoes.mensagens';
 import { EventosService } from './eventos.service';
 import { avaliarTriagem } from './triagem.regras';
 
@@ -45,6 +48,8 @@ const UM_DIA_EM_MS = 86_400_000;
 
 @Injectable()
 export class DoacoesService {
+  private readonly logger = new Logger(DoacoesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventos: EventosService,
@@ -233,6 +238,11 @@ export class DoacoesService {
       return triagem.triagem_id;
     });
 
+    // Triagem inapta: o doador recebe um aviso no portal (se apto, ele segue para a coleta e não há aviso).
+    if (!resultado.apto) {
+      await this.avisarDoador(doacao.doador.doador_id, avisoTriagemInapta(resultado.motivos));
+    }
+
     return {
       doacao: await this.detalhar(id),
       triagem: { triagem_id: triagemId, apto: resultado.apto, motivos: resultado.motivos },
@@ -276,6 +286,8 @@ export class DoacoesService {
     } catch {
       // O próprio EventosService registra o problema no log.
     }
+
+    await this.avisarDoador(doacao.doador.doador_id, avisoColetaConcluida(coleta.coleta_volume_ml));
 
     return { doacao: await this.detalhar(id), coleta: { coleta_id: coleta.coleta_id, volume_ml: coleta.coleta_volume_ml } };
   }
@@ -328,6 +340,24 @@ export class DoacoesService {
   }
 
   // ---------- apoio ----------
+
+  // Cria o aviso do portal. Roda DEPOIS de gravar a triagem ou a coleta: se o aviso falhar,
+  // o atendimento já está salvo e não desfazemos nada, só registramos no log.
+  private async avisarDoador(doadorId: number, aviso: TextoDeAviso): Promise<void> {
+    try {
+      await this.prisma.notificacao.create({
+        data: {
+          notificacao_titulo: aviso.titulo,
+          notificacao_mensagem: aviso.mensagem,
+          notificacao_data_envio: new Date(),
+          notificacao_lida: 0,
+          doador_id: doadorId,
+        },
+      });
+    } catch (erro) {
+      this.logger.error(`Não foi possível criar o aviso do doador ${doadorId}: ${String(erro)}`);
+    }
+  }
 
   private meta(total: number, page: number, limit: number) {
     return { total, page, limit, totalPages: Math.ceil(total / limit) };

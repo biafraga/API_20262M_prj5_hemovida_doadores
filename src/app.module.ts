@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { DoadoresModule } from './doadores/doadores.module';
 import { DoacoesModule } from './doacoes/doacoes.module';
+import { NotificacoesModule } from './notificacoes/notificacoes.module';
 import { HealthModule } from './health/health.module';
 import { PrismaExceptionFilter } from './common/filters/prisma.exception.filter';
 
@@ -20,6 +21,7 @@ import { PrismaExceptionFilter } from './common/filters/prisma.exception.filter'
     PrismaModule,
     DoadoresModule,
     DoacoesModule,
+    NotificacoesModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],

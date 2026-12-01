@@ -172,6 +172,7 @@ Grupos de perfis usados no código (`doadores.perfis.ts`):
 | `DELETE /doadores/:id` | sim | sim | não | não | não |
 | `POST /doadores/cpf/:cpf/reativar` | sim | sim | não | não | não |
 | `GET /doacoes` (a fila) | sim | sim | sim | não | não |
+| `GET /doacoes/resumo` (números do painel) | sim | sim | sim | não | não |
 | `POST /doacoes` (abrir nova doação) | sim | sim | não | não | não |
 | `PATCH /doacoes/:id/cancelar` | sim | sim | não | não | não |
 | `DELETE /doacoes/:id` | sim | sim | não | não | não |
@@ -180,6 +181,8 @@ Grupos de perfis usados no código (`doadores.perfis.ts`):
 | `POST /doacoes/:id/coleta` | sim | não | sim | não | não |
 | `GET /doadores/:id/doacoes` | sim | sim | sim | só o próprio | não |
 | `GET /doadores/me/doacoes` | não | não | não | sim | não |
+| `GET /doadores/me/notificacoes` | não | não | não | sim | não |
+| `PATCH /doadores/me/notificacoes/:id/lida` | não | não | não | sim | não |
 | `GET /health` | pública | pública | pública | pública | pública |
 
 \* O doador **não** pode alterar tipo sanguíneo nem fator RH (veja a seção 8).
@@ -204,6 +207,9 @@ Grupos de perfis usados no código (`doadores.perfis.ts`):
 | `POST /doacoes/:id/triagem` | Salva sinais vitais e respostas de uma vez. Corpo: `{ "peso_kg": 70, "pressao_arterial": "120/80", "hemoglobina": 13.5, "respostas": [{ "pergunta_id": 1, "resposta": false }] }`. Todas as perguntas ativas precisam ser respondidas. **O veredito não vai no corpo: o back calcula.** Apto: a doação vai para `AGUARDANDO_COLETA`. Inapto: vai para `CANCELADA`. A resposta traz `triagem.apto` e `triagem.motivos` |
 | `POST /doacoes/:id/coleta` | Registra o volume da bolsa e conclui a doação (`CONCLUIDA`). Corpo opcional: `{ "volume_ml": 450 }` (padrão 450, aceita de 100 a 1000). Só vale em `AGUARDANDO_COLETA` |
 | `GET /doadores/:id/doacoes` e `GET /doadores/me/doacoes` | Histórico do doador: as doações concluídas, da mais recente para a mais antiga, paginado |
+| `GET /doacoes/resumo` | Números do início do painel: `doacoes_abertas_hoje`, `aguardando_triagem`, `aguardando_coleta`, `coletas_concluidas_hoje` e `doacoes_da_semana` (`total` e `por_tipo`, sempre com os 3 tipos, mesmo com 0). "Hoje" e "semana" (hoje + 6 dias anteriores) usam o horário de Brasília. Não existe "doadores cadastrados hoje" porque a tabela `doador` não tem data de cadastro |
+| `GET /doadores/me/notificacoes?page=&limit=` | Avisos do doador logado, do mais novo para o mais antigo. Cada item: `notificacao_id`, `notificacao_titulo`, `notificacao_mensagem`, `notificacao_data_envio`, `notificacao_lida` (true/false). O `meta` traz também `nao_lidas` |
+| `PATCH /doadores/me/notificacoes/:id/lida` | Marca o aviso como lido (pode repetir). Aviso de outra pessoa devolve 404 |
 | `POST /internal/doadores/validar-login` | **Interna.** Só o MS4 chama, com `x-service-key`. Responde `{ "valido": true }` ou `{ "valido": false }` |
 
 > A rota `GET /doadores/me` fica **antes** de `GET /doadores/:id` no código. Se fosse o contrário, o Nest trataria "me" como um id.
@@ -329,6 +335,7 @@ npm run token -- DOADOR 5      # doador com usuario_id = 5
 - **Estados da doação** (`doacao_status`): 1 `AGUARDANDO_TRIAGEM`, 2 `AGUARDANDO_COLETA`, 3 `CONCLUIDA`, 0 `CANCELADA`. A API sempre fala em texto; os números ficam só no banco. O caminho é: Recepção abre (1), a triagem apta leva para 2, a coleta leva para 3. Triagem inapta ou o botão X levam para 0.
 - **Triagem (RN02):** apto só se o peso for de pelo menos 50 kg, a pressão estiver entre 90/60 e 180/100, a hemoglobina for de pelo menos 13,0 (homens) ou 12,5 (demais) e nenhuma resposta do questionário for "Sim". Quem decide é o back, para o front não poder forçar um veredito.
 - **Intervalo legal (RN03):** ao abrir uma doação, o back confere a última doação concluída: 60 dias para homens e 90 para os demais.
+- **Avisos automáticos:** quando a coleta é concluída, o doador recebe "Obrigado por doar!". Quando a triagem dá inapto, recebe "Hoje não foi possível doar" com os motivos. O aviso é criado depois de salvar a triagem ou a coleta: se ele falhar, o atendimento continua salvo e o erro vai para o log.
 - **Uma doação por vez:** o doador não pode ter duas doações em andamento ao mesmo tempo (409).
 - **Quem registrou:** `funcionario_id` das doações, triagens e coletas guarda o `sub` do token, isto é, o id do usuário no MS4.
 - **Texto compatível com o banco:** nome e endereço aceitam só caracteres do conjunto Latin-1.
@@ -392,6 +399,7 @@ src/
   config/       validação das variáveis de ambiente
   doadores/     controller, service, DTOs, rota interna e perfis do módulo de doadores
   doacoes/      fila, abrir/cancelar/excluir doação, triagem, coleta, histórico, regras da triagem e estados
+  notificacoes/ avisos do portal do doador (listar e marcar como lido) e os textos dos avisos automáticos
   health/       GET /health
   ms4/          cliente HTTP que conversa com o MS4
   prisma/       conexão com o banco
@@ -411,6 +419,5 @@ Pontos de atenção do código:
 
 - Swagger, para documentar e testar as rotas pelo navegador.
 - Publicação do evento `bolsa.coletada` no RabbitMQ, após o registro da coleta (RF-05). O ponto de saída já existe (`EventosService`), hoje só registra no log.
-- Notificações que ainda não têm rotas.
 - Limite de tentativas (rate limit) no cadastro público.
 - Criptografia do CPF (RNF-MS1), o que exige ajustar o tamanho da coluna e decidir como fica a busca por CPF.

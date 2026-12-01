@@ -5,6 +5,7 @@ import { Perfil, UsuarioAutenticado } from '../auth/tipos/usuario-autenticado';
 import { PaginacaoQueryDto } from '../common/dto/paginacao-query.dto';
 import { PERFIS_CONSULTA, PERFIS_GESTAO } from '../doadores/doadores.perfis';
 import { DoacoesService } from './doacoes.service';
+import { ResumoService } from './resumo.service';
 import { PERFIS_CLINICA } from './doacoes.perfis';
 import { CreateDoacaoDto } from './dto/create-doacao.dto';
 import { ListarDoacoesQueryDto } from './dto/listar-doacoes-query.dto';
@@ -14,7 +15,17 @@ import { RegistrarTriagemDto } from './dto/registrar-triagem.dto';
 // Todas as rotas exigem token (guard global). O @Roles restringe por perfil.
 @Controller('doacoes')
 export class DoacoesController {
-  constructor(private readonly doacoesService: DoacoesService) {}
+  constructor(
+    private readonly doacoesService: DoacoesService,
+    private readonly resumoService: ResumoService,
+  ) {}
+
+  // Números do início do painel (doações de hoje, coletas de hoje, doações da semana por tipo).
+  @Roles(...PERFIS_CONSULTA)
+  @Get('resumo')
+  resumo() {
+    return this.resumoService.resumo();
+  }
 
   // A fila. ?status=AGUARDANDO_TRIAGEM | AGUARDANDO_COLETA | CONCLUIDA | CANCELADA (sem status: em andamento)
   @Roles(...PERFIS_CONSULTA)
